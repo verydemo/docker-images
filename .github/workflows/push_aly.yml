@@ -42,7 +42,7 @@ jobs:
           platform=$(echo "$image" | awk -F'--platform[ =]' '{if (NF>1) print $2}' | awk '{print $1}')
 
           # 提取纯镜像名（去掉 --platform 参数）
-          cur_image=$(echo "$image" | awk '{print $NF}')
+          cur_image=$(echo "$image" | awk '{print $1}')
 
           # 如果存在架构信息 将架构信息拼到镜像名称前面
           if [ -z "$platform" ]; then
