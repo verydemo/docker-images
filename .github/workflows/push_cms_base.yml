@@ -1,0 +1,61 @@
+name: push cms-base image
+
+on:
+  workflow_dispatch:
+    inputs:
+      tar_url:
+        description: 'docker save tarball URL (.tar.gz / .tar)'
+        required: true
+        default: 'http://139.9.24.102/d/data/hkssd/Common/cms-base/cms-base-1.5.tar.gz'
+      target_image:
+        description: 'target image:tag on Aliyun ACR'
+        required: true
+        default: 'registry.cn-hangzhou.aliyuncs.com/jiro-jlzhang/common:cms-base-1.5'
+
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+                      /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          sudo docker image prune -af || true
+          df -h /
+
+      - name: Download archive
+        run: |
+          set -eux
+          url="${{ inputs.tar_url }}"
+          curl -fL --retry 3 --retry-delay 5 -o /tmp/image.archive "$url"
+          ls -lh /tmp/image.archive
+
+      - name: Load image
+        run: |
+          set -eux
+          case "${{ inputs.tar_url }}" in
+            *.gz|*.tgz) tar -xzf /tmp/image.archive -C /tmp ;;
+            *)          mv /tmp/image.archive /tmp/image.tar ;;
+          esac
+          ls -lh /tmp
+          rm -f /tmp/image.archive
+          TAR=$(ls -t /tmp/*.tar | head -1)
+          docker load -i "$TAR" | tee /tmp/load.out
+          rm -f "$TAR"
+          grep 'Loaded image' /tmp/load.out
+
+      - name: Log in to Aliyun ACR
+        run: |
+          echo "${{ secrets.ALIYUNCS_PASSWORD }}" | \
+            docker login --username="${{ secrets.ALIYUNCS_USERNAME }}" \
+                         --password-stdin registry.cn-hangzhou.aliyuncs.com
+
+      - name: Tag and push
+        run: |
+          set -eux
+          SRC=$(grep 'Loaded image' /tmp/load.out | tail -1 | awk '{print $NF}')
+          echo "source=$SRC"
+          docker tag "$SRC" "${{ inputs.target_image }}"
+          docker push "${{ inputs.target_image }}"
+          docker image inspect "${{ inputs.target_image }}" \
+            --format 'pushed {{.Id}} {{.Os}}/{{.Architecture}}'
