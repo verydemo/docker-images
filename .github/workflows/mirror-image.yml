@@ -1,0 +1,60 @@
+name: mirror image
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_image:
+        description: 'Source image reference (must be pullable anonymously)'
+        required: true
+        default: 'ghcr.io/verydemo/cms-base-hk:1.6'
+      target_image:
+        description: 'Target image:tag on Aliyun ACR'
+        required: true
+        default: 'registry.cn-hangzhou.aliyuncs.com/jiro-jlzhang/common:cms-base-1.6'
+
+jobs:
+  mirror:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+                      /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          sudo docker image prune -af || true
+          df -h /
+
+      - name: Pull
+        shell: bash
+        env:
+          SRC: ${{ inputs.source_image }}
+        run: |
+          set -euo pipefail
+          docker pull "$SRC"
+          docker image inspect "$SRC" --format 'pulled {{.Id}} {{.Os}}/{{.Architecture}}'
+          docker image inspect "$SRC" --format '{{json .Config.Labels}}'
+
+      - name: Log in to Aliyun ACR
+        shell: bash
+        env:
+          ACR_USERNAME: ${{ secrets.ALIYUNCS_USERNAME }}
+          ACR_PASSWORD: ${{ secrets.ALIYUNCS_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${ACR_USERNAME:-}" ] || [ -z "${ACR_PASSWORD:-}" ]; then
+            echo '::error::Missing repository secrets ALIYUNCS_USERNAME / ALIYUNCS_PASSWORD.'
+            exit 1
+          fi
+          printf '%s' "$ACR_PASSWORD" | \
+            docker login --username "$ACR_USERNAME" --password-stdin registry.cn-hangzhou.aliyuncs.com
+
+      - name: Tag and push
+        shell: bash
+        env:
+          SRC: ${{ inputs.source_image }}
+          DST: ${{ inputs.target_image }}
+        run: |
+          set -euo pipefail
+          docker tag "$SRC" "$DST"
+          docker push "$DST"
+          docker image inspect "$DST" --format 'pushed {{.Id}} {{.Os}}/{{.Architecture}}'
