@@ -1,4 +1,4 @@
-name: push cms-base image
+name: push image tarball
 
 on:
   workflow_dispatch:
@@ -6,11 +6,11 @@ on:
       tar_url:
         description: 'docker save tarball URL (.tar.gz / .tar)'
         required: true
-        default: 'http://139.9.24.102/d/data/hkssd/Common/cms-base/cms-base-1.5.tar.gz'
+        default: ''
       target_image:
         description: 'target image:tag on Aliyun ACR'
         required: true
-        default: 'registry.cn-hangzhou.aliyuncs.com/jiro-jlzhang/common:cms-base-1.5'
+        default: ''
 
 jobs:
   push:
